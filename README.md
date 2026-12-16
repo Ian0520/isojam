@@ -115,8 +115,10 @@ If you changed `ISOJAM_PORT` in `.env`, use that port instead.
    converted files have a separate 256 MiB limit. FFmpeg is included in the API image.
 3. The upload form collapses and the recording moves through queued/processing
    to completed. The model loads in the processor's worker for each job.
-4. Use **Preview** to listen to an individual track or **Download** to save its
-   WAV. Outputs are vocals, drums, bass, guitar, piano, other and instrumental.
+4. In the completed recording, choose **Preview** beside **Practice without guitar**
+   to play along, or **Download** to save the backing WAV. The mix combines vocals,
+   drums, bass, piano and other. The individual tracks and instrumental mix are
+   available below it with the same controls.
 5. Reopen previous work from **Recent recordings**. **Load more** retrieves the
    next history page; **Refresh** returns to the newest page. **Details** contains
    the job ID, and **Find by job ID** opens an owned recording directly.

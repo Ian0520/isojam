@@ -8,7 +8,7 @@ export const settle = () => new Promise(setImmediate);
 export async function browserPage(respond, values = new Map([
   ["isojam.token", "test-token"], ["isojam.email", "first@example.com"],
 ])) {
-  const nodes = new Map(), timers = new Map(), events = new Map(), calls = [];
+  const nodes = new Map(), timers = new Map(), events = new Map(), calls = [], downloads = [];
   let document, nextTimer = 0;
   class Element {
     constructor(attributes = "") {
@@ -32,9 +32,14 @@ export async function browserPage(respond, values = new Map([
     removeAttribute(key) { this.attributes.delete(key); }
     addEventListener(type, callback) { this.listeners.set(type, callback); }
     dispatch(type) { return this.listeners.get(type)?.({ preventDefault() {} }); }
-    click() { if (!this.disabled) return this.dispatch("click"); }
+    click() {
+      if (this.disabled) return;
+      if (this.download) downloads.push({ filename: this.download, url: this.href });
+      return this.dispatch("click");
+    }
     focus() { document.activeElement = this; }
     pause() {}
+    async play() {}
     load() {}
     remove() {}
   }
@@ -69,7 +74,7 @@ export async function browserPage(respond, values = new Map([
       calls.push({ path, ...options });
       const result = await respond(path, options);
       return { ok: result.status >= 200 && result.status < 300,
-        status: result.status, json: async () => result.body };
+        status: result.status, json: async () => result.body, blob: async () => result.body };
     },
   };
   const previous = new Map();
@@ -87,7 +92,7 @@ export async function browserPage(respond, values = new Map([
     await import(`../app/static/app.js?page-test=${++pageNumber}`);
     await settle();
   } catch (error) { await close(); throw error; }
-  return { nodes, calls, values, timers, close, async submit(url) {
+  return { nodes, calls, values, timers, downloads, close, async submit(url) {
     nodes.get("youtube-source").click();
     nodes.get("youtube-url").value = url;
     nodes.get("youtube-url").dispatch("input");

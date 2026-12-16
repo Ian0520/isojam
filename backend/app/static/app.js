@@ -46,9 +46,9 @@ const state = {
   job: null,
   jobName: null,
   timer: null,
-  previewUrl: null,
-  previewTurn: 0,
-  downloading: false,
+  previewTrack: null,
+  previewRequest: null,
+  downloadRequest: null,
   downloadUrls: new Set(),
 };
 const stemOrder = [
@@ -81,13 +81,24 @@ function report(error, epoch) {
     notice(error.message, true);
 }
 function clearPreview() {
-  state.previewTurn += 1;
+  state.previewRequest?.abort();
+  state.previewRequest = null;
   $("player").pause();
   $("player").removeAttribute("src");
   $("player").load();
-  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
-  state.previewUrl = null;
+  if (state.previewTrack) URL.revokeObjectURL(state.previewTrack.url);
+  state.previewTrack = null;
   $("player-panel").hidden = true;
+}
+function setDownloadBusy(busy) {
+  for (const button of document.querySelectorAll(".download-button"))
+    button.disabled = busy;
+}
+function clearRecordingAudio() {
+  clearPreview();
+  state.downloadRequest?.abort();
+  state.downloadRequest = null;
+  setDownloadBusy(false);
 }
 function clearJob() {
   clearTimeout(state.timer);
@@ -105,7 +116,7 @@ function clearJob() {
   $("upload-disclosure").open = true;
   $("job-details").open = false;
   $("job-status").hidden = true;
-  clearPreview();
+  clearRecordingAudio();
 }
 function clearSelectedFile() {
   state.file = null;
@@ -120,7 +131,6 @@ function clearSession() {
   state.savedJob = null;
   state.busy = false;
   state.authBusy = false;
-  state.downloading = false;
   youtubeImports.connect(null);
   for (const key of ["token", "email", "job"]) storage.remove(key);
   for (const url of state.downloadUrls) URL.revokeObjectURL(url);
@@ -641,6 +651,7 @@ $("upload-form").addEventListener("submit", async (event) => {
 });
 function showJob(job) {
   if (state.job?.id !== job.id) {
+    clearRecordingAudio();
     state.jobName = null;
     $("upload-disclosure").open = false;
     $("job-details").open = false;
@@ -668,10 +679,10 @@ function showJob(job) {
       failed:
         "Separation failed. You can submit the recording again. The job ID is available under Details.",
     }[job.status] || "Checking recording status…";
-  if (job.status === "completed") renderStems(job.outputs);
+  if (job.status === "completed") renderTracks(job);
   else {
     $("stems").replaceChildren();
-    clearPreview();
+    clearRecordingAudio();
   }
   jobHistory.updateJob(job);
   updateControls();
@@ -706,12 +717,12 @@ async function openSession(id) {
   const epoch = state.epoch;
   const jobEpoch = ++state.jobEpoch;
   clearTimeout(state.timer);
+  clearRecordingAudio();
   state.busy = true;
   updateControls();
   try {
     const job = await jsonRequest(`/jobs/${encodeURIComponent(id)}`);
     if (epoch !== state.epoch || jobEpoch !== state.jobEpoch) return;
-    clearPreview();
     showJob(job);
     notice("");
     schedulePoll();
@@ -736,7 +747,7 @@ $("copy-job").addEventListener("click", async () => {
     notice("Select the job ID under Details and copy it manually.");
   }
 });
-async function audioBlob(path, epoch) {
+async function audioBlob(path, epoch, signal) {
   const url = new URL(path, location.origin);
   if (url.origin !== location.origin || !url.pathname.startsWith("/jobs/"))
     throw new Error("The audio URL is invalid.");
@@ -745,32 +756,45 @@ async function audioBlob(path, epoch) {
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
+    signal,
   });
-  if (epoch !== state.epoch) throw new CancelledOperation();
+  if (signal.aborted || epoch !== state.epoch) throw new CancelledOperation();
   if (response.status === 401) {
     clearSession();
     notice("Your sign-in expired. Sign in again to listen or download.", true);
     throw new CancelledOperation();
   }
-  if (!response.ok)
-    throw new Error(
-      `Audio is unavailable (${response.status}). Refresh the recording status and try again.`,
-    );
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(typeof data?.detail === "string"
+      ? data.detail : `Audio is unavailable (${response.status}). Try again.`);
+  }
   const blob = await response.blob();
-  if (epoch !== state.epoch) throw new CancelledOperation();
+  if (signal.aborted || epoch !== state.epoch) throw new CancelledOperation();
   return blob;
 }
-function renderStems(outputs) {
+function renderTracks(job) {
   $("stems").replaceChildren();
-  for (const [stem, path] of Object.entries(outputs).sort(
-    ([a], [b]) => stemOrder.indexOf(a) - stemOrder.indexOf(b),
-  )) {
+  const tracks = Object.entries(job.outputs)
+    .sort(([a], [b]) => stemOrder.indexOf(a) - stemOrder.indexOf(b))
+    .map(([stem, path]) => ({
+      name: stem, path, filename: `${stem.replace(/[^a-z0-9_-]/gi, "")}-${job.id}.wav`,
+    }));
+  if (["vocals", "drums", "bass", "piano", "other"].every((stem) => job.outputs[stem])) {
+    tracks.unshift({
+      name: "Practice without guitar",
+      path: `/jobs/${encodeURIComponent(job.id)}/backing-tracks/without-guitar`,
+      filename: `${job.id}-without-guitar.wav`,
+      backing: true,
+    });
+  }
+  for (const track of tracks) {
     const row = document.createElement("div");
-    row.className = "stem-row";
+    row.className = track.backing ? "stem-row backing-track" : "stem-row";
     const label = document.createElement("div");
     const name = document.createElement("span");
     name.className = "stem-name";
-    name.textContent = stem;
+    name.textContent = track.name;
     label.append(name);
     const actions = document.createElement("div");
     actions.className = "stem-actions";
@@ -778,48 +802,58 @@ function renderStems(outputs) {
     preview.type = "button";
     preview.className = "button secondary";
     preview.textContent = "Preview";
-    preview.setAttribute("aria-label", `Preview ${stem}`);
+    preview.setAttribute("aria-label", `Preview ${track.name}`);
     preview.addEventListener("click", async () => {
       const epoch = state.epoch;
       clearPreview();
-      const turn = state.previewTurn;
+      const request = new AbortController();
+      state.previewRequest = request;
+      notice("");
       preview.disabled = true;
+      preview.textContent = track.backing ? "Preparing…" : "Loading…";
       try {
-        const blob = await audioBlob(path, epoch);
-        if (turn !== state.previewTurn) return;
-        state.previewUrl = URL.createObjectURL(blob);
-        $("player").src = state.previewUrl;
-        $("playing-stem").textContent = stem;
+        const blob = await audioBlob(track.path, epoch, request.signal);
+        if (request.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        state.previewTrack = { path: track.path, blob, url };
+        $("player").src = url;
+        $("playing-stem").textContent = track.name;
         $("player-panel").hidden = false;
         await $("player")
           .play()
           .catch(() => {});
       } catch (error) {
-        report(error, epoch);
+        if (!request.signal.aborted) report(error, epoch);
       } finally {
+        if (state.previewRequest === request) state.previewRequest = null;
         preview.disabled = false;
+        preview.textContent = "Preview";
       }
     });
     const download = document.createElement("button");
     download.type = "button";
     download.className = "button secondary download-button";
     download.textContent = "Download";
-    download.setAttribute("aria-label", `Download ${stem}`);
+    download.setAttribute("aria-label", `Download ${track.name}`);
+    download.disabled = Boolean(state.downloadRequest);
     download.addEventListener("click", async () => {
-      if (state.downloading) return;
-      const epoch = state.epoch,
-        jobId = state.job.id;
-      state.downloading = true;
-      document.querySelectorAll(".download-button").forEach((button) => {
-        button.disabled = true;
-      });
+      if (state.downloadRequest) return;
+      const epoch = state.epoch;
+      const request = new AbortController();
+      state.downloadRequest = request;
+      setDownloadBusy(true);
+      download.textContent = "Preparing…";
+      notice("");
       try {
-        const blob = await audioBlob(path, epoch);
+        const blob = state.previewTrack?.path === track.path
+          ? state.previewTrack.blob
+          : await audioBlob(track.path, epoch, request.signal);
+        if (request.signal.aborted) return;
         const url = URL.createObjectURL(blob);
         state.downloadUrls.add(url);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `${stem.replace(/[^a-z0-9_-]/gi, "")}-${jobId}.wav`;
+        link.download = track.filename;
         document.body.append(link);
         link.click();
         link.remove();
@@ -828,13 +862,12 @@ function renderStems(outputs) {
           state.downloadUrls.delete(url);
         }, 10000);
       } catch (error) {
-        report(error, epoch);
+        if (!request.signal.aborted) report(error, epoch);
       } finally {
-        if (epoch === state.epoch) {
-          state.downloading = false;
-          document.querySelectorAll(".download-button").forEach((button) => {
-            button.disabled = false;
-          });
+        download.textContent = "Download";
+        if (state.downloadRequest === request) {
+          state.downloadRequest = null;
+          setDownloadBusy(false);
         }
       }
     });
@@ -877,7 +910,7 @@ window.addEventListener("pagehide", () => {
   $("invitation-code").value = "";
   clearTimeout(state.timer);
   youtubeImports.pause();
-  clearPreview();
+  clearRecordingAudio();
   for (const url of state.downloadUrls) URL.revokeObjectURL(url);
 });
 window.addEventListener("pageshow", (event) => {
