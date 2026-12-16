@@ -1,5 +1,31 @@
 # Browser workflow and demo evidence
 
+## Public listening demo
+
+The [GitHub Pages demo](https://ian0520.github.io/isojam/) uses precomputed
+audio and runs entirely in the browser. The three versions play the same
+2:30–2:50 excerpt from [Holizna's recording of “House of the Rising Sun”](https://freemusicarchive.org/music/holiznacc0/house-of-the-rising-sun/house-of-the-rising-sun/),
+released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+IsoJam's BS-RoFormer integration separated the full recording on a local NVIDIA
+GPU. The app's backing-track mixer combined the five retained stems. The three
+20-second excerpts were cut at the same sample positions, given short edge
+fades and encoded as 128 kbps MP3. A shared gain adjustment keeps the relative
+levels of the three versions. The player keeps the current position when
+switching versions.
+
+To preview the demo, run this from the repository root and open
+[http://localhost:8080](http://localhost:8080).
+
+```bash
+python3 -m http.server 8080 --bind 127.0.0.1 --directory site
+```
+
+To publish for the first time, select **GitHub Actions** under the repository's
+**Settings → Pages → Build and deployment → Source**. The **Publish IsoJam
+demo** workflow publishes the `site/` directory when it changes on `main`.
+If you enable Pages after merging, run that workflow manually from `main`.
+
 For local use, follow the [Docker Compose quickstart](../README.md#start-locally-with-docker-compose).
 It starts a CPU API and a separate real GPU processor on the same host. Neither
 that stack nor the alternative native setup is a public hosted service.

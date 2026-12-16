@@ -6,6 +6,9 @@
 or paste a YouTube video link. Separate its instruments with BS-RoFormer, then
 preview or download the tracks in your browser.
 
+[Listen to the GitHub Pages demo](https://ian0520.github.io/isojam/) to compare
+the original, isolated guitar, and guitar-free backing track.
+
 IsoJam runs on one Linux host, locally or in a verified private AWS deployment,
 with a CPU API, a CPU audio importer and a separate NVIDIA GPU processor. It uses
 Python, FastAPI, SQLAlchemy, SQLite and Docker Compose. Accounts, recordings and
