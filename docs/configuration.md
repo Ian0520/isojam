@@ -548,6 +548,19 @@ Request `GET /jobs/{job_id}/outputs/{stem}` with the same bearer authentication.
 
 Downloads are available when the job is completed. Missing resources and resources owned by another user return 404. Missing or invalid authentication returns 401.
 
+### 7. Download a guitar-free backing track
+
+In `/docs`, authorize with your bearer token and call
+`GET /jobs/{job_id}/backing-tracks/without-guitar` with a completed job ID.
+The response is a stereo or mono WAV attachment named `<job-id>-without-guitar.wav`.
+The API mixes the saved vocals, drums, bass, piano and other stems on the CPU
+for each request and removes its temporary file when the download ends.
+
+A job that has yet to complete or has failed returns 409. A missing job,
+another user's job, or a missing required stem returns 404. Each API process
+allows two simultaneous backing-track downloads. If both are in use, retry
+after a 503 response.
+
 ## Testing
 
 Tests use temporary databases and storage, fake model sessions, and test signing secrets.

@@ -623,6 +623,17 @@ input[type="file"]::file-selector-button {
   text-transform: capitalize;
 }
 
+.backing-track {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.backing-track .stem-name {
+  color: var(--accent);
+  text-transform: none;
+}
+
 .stem-actions {
   display: flex;
   gap: 8px;

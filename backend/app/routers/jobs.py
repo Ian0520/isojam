@@ -1,8 +1,11 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
 from typing import Annotated
 from uuid import UUID
 
+import soundfile as sf
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -16,6 +19,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
+from app.backing_tracks import BACKING_STEMS, mix_without_guitar
 from app.database import commit_session, get_db
 from app.db_models import Job, JobOutput, User
 from app.job_history import JobHistoryCursor
@@ -29,6 +33,7 @@ from app.schemas import (
 )
 
 router = APIRouter()
+_backing_download_slots = BoundedSemaphore(2)
 
 
 def _get_owned_job(
@@ -182,13 +187,11 @@ def get_job_endpoint(
     return serialize_job(job, outputs)
 
 
-@router.get("/jobs/{job_id}/outputs/{stem}")
-def download_job_output(
+def _get_completed_owned_job(
     job_id: UUID,
-    stem: str,
     session: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> Job:
     job = _get_owned_job(
         session,
         job_id,
@@ -201,8 +204,16 @@ def download_job_output(
             status_code=409,
             detail="The job is not completed",
         )
+    return job
 
-    output = job_outputs.get_job_output(session, job_id, stem)
+
+@router.get("/jobs/{job_id}/outputs/{stem}")
+def download_job_output(
+    stem: str,
+    job: Job = Depends(_get_completed_owned_job),
+    session: Session = Depends(get_db),
+):
+    output = job_outputs.get_job_output(session, job.id, stem)
 
     if output is None:
         raise HTTPException(
@@ -219,3 +230,54 @@ def download_job_output(
         )
 
     return FileResponse(output_path)
+
+
+def _guitar_backing_file(
+    job: Job = Depends(_get_completed_owned_job),
+    session: Session = Depends(get_db),
+) -> Iterator[Path]:
+    filename = f"{job.id}-without-guitar.wav"
+    paths = {
+        output.stem: Path(output.path)
+        for output in job_outputs.get_job_outputs(session, job.id)
+    }
+    session.rollback()  # Release the read transaction before rendering and delivery.
+    if any(stem not in paths or not paths[stem].is_file() for stem in BACKING_STEMS):
+        raise HTTPException(
+            status_code=404, detail="A required backing stem is missing"
+        )
+
+    if not _backing_download_slots.acquire(blocking=False):
+        raise HTTPException(status_code=503, detail="Backing track downloads are busy")
+    try:
+        with TemporaryDirectory(prefix="isojam-backing-") as directory:
+            destination = Path(directory) / filename
+            try:
+                mix_without_guitar(paths, destination)
+            except (ValueError, sf.SoundFileError) as error:
+                raise HTTPException(
+                    status_code=500, detail="Could not render the backing track"
+                ) from error
+            yield destination
+    finally:
+        _backing_download_slots.release()
+
+
+@router.get(
+    "/jobs/{job_id}/backing-tracks/without-guitar",
+    response_class=FileResponse,
+    responses={
+        200: {
+            "content": {"audio/wav": {"schema": {"type": "string", "format": "binary"}}}
+        }
+    },
+)
+def download_guitar_backing_track(
+    path: Path = Depends(_guitar_backing_file, scope="request"),
+) -> FileResponse:
+    return FileResponse(
+        path,
+        media_type="audio/wav",
+        filename=path.name,
+        headers={"Cache-Control": "private, no-store"},
+    )
