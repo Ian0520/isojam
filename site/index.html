@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Hear a song, its isolated guitar, and a backing track made with IsoJam.">
+    <meta name="color-scheme" content="dark">
+    <title>IsoJam · Guitar practice demo</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./player.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="masthead">
+        <a class="brand" href="./" aria-label="IsoJam demo home">IsoJam<span>.</span></a>
+        <a href="https://github.com/Ian0520/isojam">View source on GitHub <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main>
+        <div class="intro">
+          <h1>Take the guitar part.</h1>
+          <p>IsoJam separates a song into instrument tracks. Hear the guitar on its own, then play your part over the rest of the band.</p>
+        </div>
+
+        <section class="session" aria-labelledby="song-title">
+          <div class="session-heading">
+            <div>
+              <h2 id="song-title">House of the Rising Sun</h2>
+              <p>Performed by Holizna</p>
+            </div>
+            <p>2:30–2:50 · 20 seconds</p>
+          </div>
+
+          <audio id="audio" controls preload="none" src="./audio/original.mp3"></audio>
+          <div id="comparison" hidden>
+            <div class="tracks" role="group" aria-label="Choose a version">
+              <button type="button" aria-pressed="true" data-src="./audio/original.mp3"
+                data-waveform="23,22,23,22,23,21,22,23,23,21,23,22,24,22,24,24,23,23,25,22,21,22,22,22,21,22,22,23,24,20,23,23,22,23,23,24,22,24,21,22,22,24,23,23,23,22,22,22,24,23,22,21,24,24,21,23,23,24,23,25,21,23,23,23">
+                Original <small>Full mix</small>
+              </button>
+              <button type="button" aria-pressed="false" data-src="./audio/guitar.mp3"
+                data-waveform="9,11,12,13,13,11,13,13,13,12,13,12,15,13,12,13,12,12,13,12,10,11,10,13,12,12,13,14,12,12,11,11,10,9,10,11,7,10,9,12,11,10,11,8,11,11,10,11,12,12,14,12,17,13,12,11,11,9,12,13,12,7,9,10">
+                Isolated guitar <small>Learn the part</small>
+              </button>
+              <button type="button" aria-pressed="false" data-src="./audio/without-guitar.mp3"
+                data-waveform="18,17,17,16,16,16,16,17,17,15,16,15,17,16,17,18,17,16,18,17,17,16,17,15,16,16,16,17,18,15,17,17,18,18,18,18,18,18,16,16,17,19,17,18,16,17,16,16,17,16,15,16,13,17,16,19,17,19,16,17,17,19,18,18">
+                Practice without guitar <small>Play along</small>
+              </button>
+            </div>
+            <div class="transport">
+              <button type="button" id="play" aria-label="Play"><span aria-hidden="true">▶</span></button>
+              <div class="timeline">
+                <div id="waveform" class="waveform" aria-hidden="true"></div>
+                <input id="seek" type="range" min="0" max="20" step="0.1" value="0" aria-label="Playback position" aria-valuetext="0 seconds of 20">
+              </div>
+              <span class="time" id="time">0:00 / 0:20</span>
+            </div>
+            <p class="error" id="playback-error" role="status" hidden></p>
+          </div>
+          <noscript>
+            <p><a href="./audio/guitar.mp3">Listen to isolated guitar</a> · <a href="./audio/without-guitar.mp3">Listen to the backing track</a></p>
+          </noscript>
+        </section>
+
+        <footer class="notes">
+          <p>This demo plays audio processed ahead of time with IsoJam’s BS-RoFormer separation and backing-track mixer.</p>
+          <p>Recording by <a href="https://freemusicarchive.org/music/holiznacc0/house-of-the-rising-sun/house-of-the-rising-sun/">Holizna</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a> · Edited for this demo</p>
+          <a class="architecture" href="https://github.com/Ian0520/isojam/tree/main/docs/architecture">How the backend works <span aria-hidden="true">↗</span></a>
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>
